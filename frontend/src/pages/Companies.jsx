@@ -1,3 +1,4 @@
+import { API_BASE } from "../config";
 import { useMemo, useState, useEffect } from "react";
 import {
   Search,
@@ -17,7 +18,7 @@ export default function Companies() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const API_URL = "http://127.0.0.1:8000/api/companies";
+  const API_URL = `${API_BASE}/companies`;
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");

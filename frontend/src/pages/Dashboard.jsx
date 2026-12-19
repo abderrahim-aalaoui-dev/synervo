@@ -1,3 +1,5 @@
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Building2,
   FolderKanban,
@@ -9,99 +11,221 @@ import {
   CircleDot,
 } from "lucide-react";
 
-import { useNavigate } from "react-router-dom";
+import { API_BASE } from "../config";
 
-const stats = [
-  {
-    title: "Total Companies",
-    value: "24",
-    change: "+12.5%",
-    icon: Building2,
-    color: "blue",
-  },
-  {
-    title: "Active Projects",
-    value: "86",
-    change: "+8.2%",
-    icon: FolderKanban,
-    color: "purple",
-  },
-  {
-    title: "Completed Tasks",
-    value: "248",
-    change: "+18.4%",
-    icon: CheckCircle2,
-    color: "green",
-  },
-  {
-    title: "Team Members",
-    value: "156",
-    change: "+6.8%",
-    icon: Users,
-    color: "orange",
-  },
-];
+const progressColors = ["blue", "purple", "green"];
 
-const activities = [
-  {
-    title: "New company registered",
-    description: "Tech Solutions joined SYNERVO",
-    time: "10 minutes ago",
-    icon: Building2,
-  },
-  {
-    title: "Project completed",
-    description: "Website Redesign was completed",
-    time: "35 minutes ago",
-    icon: CheckCircle2,
-  },
-  {
-    title: "New team member",
-    description: "Sarah joined the Development team",
-    time: "2 hours ago",
-    icon: Users,
-  },
-  {
-    title: "Task assigned",
-    description: "A new task was assigned to John",
-    time: "4 hours ago",
-    icon: CircleDot,
-  },
-];
+// "5 minutes ago", "2 hours ago", "3 days ago"
+function timeAgo(dateString) {
+  const seconds = Math.floor((Date.now() - new Date(dateString)) / 1000);
 
-const projects = [
-  {
-    name: "Website Redesign",
-    team: "Design Team",
-    progress: 85,
-    color: "blue",
-  },
-  {
-    name: "Mobile Application",
-    team: "Development Team",
-    progress: 65,
-    color: "purple",
-  },
-  {
-    name: "CRM Integration",
-    team: "Engineering Team",
-    progress: 45,
-    color: "green",
-  },
-];
+  if (Number.isNaN(seconds) || seconds < 60) return "Just now";
 
-const chartData = [
-  { day: "Mon", value: 45 },
-  { day: "Tue", value: 70 },
-  { day: "Wed", value: 55 },
-  { day: "Thu", value: 90 },
-  { day: "Fri", value: 65 },
-  { day: "Sat", value: 80 },
-  { day: "Sun", value: 58 },
-];
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} minute${minutes > 1 ? "s" : ""} ago`;
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours > 1 ? "s" : ""} ago`;
+
+  const days = Math.floor(hours / 24);
+  return `${days} day${days > 1 ? "s" : ""} ago`;
+}
+
+function formatDeadline(dateString) {
+  return new Date(dateString).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+async function getJson(path) {
+  const response = await fetch(`${API_BASE}/${path}`, {
+    headers: { Accept: "application/json" },
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.message || `Failed to load ${path}`);
+  }
+
+  return data;
+}
 
 export default function Dashboard() {
   const navigate = useNavigate();
+
+  const [companies, setCompanies] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [tasks, setTasks] = useState([]);
+  const [employees, setEmployees] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const loadDashboard = async () => {
+      try {
+        setLoading(true);
+        setError("");
+
+        const [companiesData, projectsData, tasksData, employeesData] =
+          await Promise.all([
+            getJson("companies"),
+            getJson("projects"),
+            getJson("tasks"),
+            getJson("employees"),
+          ]);
+
+        setCompanies(companiesData);
+        setProjects(projectsData);
+        setTasks(tasksData);
+        setEmployees(employeesData);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadDashboard();
+  }, []);
+
+  // STATISTICS
+  const stats = useMemo(() => {
+    const activeCompanies = companies.filter(
+      (company) => company.status === "Active"
+    ).length;
+
+    const projectsInProgress = projects.filter(
+      (project) => project.status === "In Progress"
+    ).length;
+
+    const completedTasks = tasks.filter(
+      (task) => task.status === "Completed"
+    ).length;
+
+    const activeEmployees = employees.filter(
+      (employee) => employee.status === "Active"
+    ).length;
+
+    return [
+      {
+        title: "Total Companies",
+        value: companies.length,
+        change: `${activeCompanies} active`,
+        note: "Registered on SYNERVO",
+        icon: Building2,
+        color: "blue",
+      },
+      {
+        title: "Active Projects",
+        value: projectsInProgress,
+        change: `${projects.length} total`,
+        note: "Currently in progress",
+        icon: FolderKanban,
+        color: "purple",
+      },
+      {
+        title: "Completed Tasks",
+        value: completedTasks,
+        change: `${tasks.length} total`,
+        note: "Finished so far",
+        icon: CheckCircle2,
+        color: "green",
+      },
+      {
+        title: "Team Members",
+        value: employees.length,
+        change: `${activeEmployees} active`,
+        note: "Across all departments",
+        icon: Users,
+        color: "orange",
+      },
+    ];
+  }, [companies, projects, tasks, employees]);
+
+  // RECENT ACTIVITY (latest created records)
+  const activities = useMemo(() => {
+    const items = [
+      ...companies.map((company) => ({
+        title: "New company registered",
+        description: `${company.name} joined SYNERVO`,
+        createdAt: company.created_at,
+        icon: Building2,
+      })),
+      ...projects.map((project) => ({
+        title: "New project created",
+        description: project.name,
+        createdAt: project.created_at,
+        icon: FolderKanban,
+      })),
+      ...tasks.map((task) => ({
+        title: "Task assigned",
+        description: `${task.title} assigned to ${task.assigned_to}`,
+        createdAt: task.created_at,
+        icon: CircleDot,
+      })),
+      ...employees.map((employee) => ({
+        title: "New team member",
+        description: `${employee.name} joined the ${employee.department} team`,
+        createdAt: employee.created_at,
+        icon: Users,
+      })),
+    ];
+
+    return items
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+      .slice(0, 4);
+  }, [companies, projects, tasks, employees]);
+
+  // TASKS BY STATUS (chart)
+  const chartData = useMemo(() => {
+    const total = tasks.length;
+
+    return ["To Do", "In Progress", "Completed"].map((status) => {
+      const count = tasks.filter((task) => task.status === status).length;
+
+      return {
+        label: status,
+        count,
+        value: total === 0 ? 0 : Math.round((count / total) * 100),
+      };
+    });
+  }, [tasks]);
+
+  // PROJECT PROGRESS
+  const progressProjects = useMemo(() => {
+    return projects
+      .filter((project) => project.status === "In Progress")
+      .sort((a, b) => b.progress - a.progress)
+      .slice(0, 3);
+  }, [projects]);
+
+  // UPCOMING DEADLINES
+  const deadlines = useMemo(() => {
+    return tasks
+      .filter((task) => task.status !== "Completed" && task.deadline)
+      .sort((a, b) => a.deadline.localeCompare(b.deadline))
+      .slice(0, 3);
+  }, [tasks]);
+
+  const currentMonth = new Date().toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+  });
+
+  if (loading) {
+    return <p style={{ padding: "24px" }}>Loading dashboard...</p>;
+  }
+
+  if (error) {
+    return (
+      <p style={{ color: "red", padding: "24px" }}>
+        Error: {error}
+      </p>
+    );
+  }
 
   return (
     <div className="sy-dashboard">
@@ -118,7 +242,7 @@ export default function Dashboard() {
 
         <button className="sy-date-button">
           <CalendarDays size={17} />
-          December 2026
+          {currentMonth}
         </button>
       </div>
 
@@ -168,9 +292,7 @@ export default function Dashboard() {
               <p>{stat.title}</p>
               <h2>{stat.value}</h2>
 
-              <span className="sy-stat-note">
-                Compared to last month
-              </span>
+              <span className="sy-stat-note">{stat.note}</span>
             </div>
           );
         })}
@@ -186,13 +308,13 @@ export default function Dashboard() {
               <h3>Recent Activity</h3>
               <p>Latest updates from your workspace</p>
             </div>
-
-            <button className="sy-text-button">
-              View all
-            </button>
           </div>
 
           <div className="sy-activity-list">
+            {activities.length === 0 && (
+              <p style={{ padding: "12px 0" }}>No recent activity.</p>
+            )}
+
             {activities.map((activity, index) => {
               const Icon = activity.icon;
 
@@ -208,7 +330,7 @@ export default function Dashboard() {
                   </div>
 
                   <span className="sy-activity-time">
-                    {activity.time}
+                    {timeAgo(activity.createdAt)}
                   </span>
                 </div>
               );
@@ -216,31 +338,34 @@ export default function Dashboard() {
           </div>
         </section>
 
-        {/* Workspace Activity Chart */}
+        {/* Tasks Overview Chart */}
         <section className="sy-panel sy-chart-panel">
           <div className="sy-panel-heading">
             <div>
-              <h3>Workspace Activity</h3>
-              <p>Activity overview this week</p>
+              <h3>Tasks Overview</h3>
+              <p>Tasks grouped by status</p>
             </div>
 
-            <button className="sy-period-button">
-              This week
+            <button
+              className="sy-period-button"
+              onClick={() => navigate("/tasks")}
+            >
+              View tasks
             </button>
           </div>
 
           <div className="sy-chart">
             {chartData.map((item) => (
-              <div className="sy-chart-column" key={item.day}>
+              <div className="sy-chart-column" key={item.label}>
                 <div className="sy-chart-bar-area">
                   <div
                     className="sy-chart-bar"
                     style={{ height: `${item.value}%` }}
-                    title={`${item.value}% activity`}
+                    title={`${item.count} task${item.count === 1 ? "" : "s"}`}
                   />
                 </div>
 
-                <span>{item.day}</span>
+                <span>{item.label}</span>
               </div>
             ))}
           </div>
@@ -263,12 +388,16 @@ export default function Dashboard() {
           </div>
 
           <div className="sy-project-list">
-            {projects.map((project) => (
-              <div className="sy-project-item" key={project.name}>
+            {progressProjects.length === 0 && (
+              <p style={{ padding: "12px 0" }}>No projects in progress.</p>
+            )}
+
+            {progressProjects.map((project, index) => (
+              <div className="sy-project-item" key={project.id}>
                 <div className="sy-project-info">
                   <div>
                     <h4>{project.name}</h4>
-                    <p>{project.team}</p>
+                    <p>{project.company?.name || "No company"}</p>
                   </div>
 
                   <strong>{project.progress}%</strong>
@@ -276,7 +405,9 @@ export default function Dashboard() {
 
                 <div className="sy-progress-track">
                   <div
-                    className={`sy-progress-fill ${project.color}`}
+                    className={`sy-progress-fill ${
+                      progressColors[index % progressColors.length]
+                    }`}
                     style={{ width: `${project.progress}%` }}
                   />
                 </div>
@@ -296,32 +427,20 @@ export default function Dashboard() {
             <Clock3 size={20} />
           </div>
 
-          <div className="sy-deadline-item">
-            <div>
-              <h4>UI Design Review</h4>
-              <p>Website Redesign</p>
+          {deadlines.length === 0 && (
+            <p style={{ padding: "12px 0" }}>No upcoming deadlines.</p>
+          )}
+
+          {deadlines.map((task) => (
+            <div className="sy-deadline-item" key={task.id}>
+              <div>
+                <h4>{task.title}</h4>
+                <p>{task.project?.name || "No project"}</p>
+              </div>
+
+              <span>{formatDeadline(task.deadline)}</span>
             </div>
-
-            <span>Dec 16</span>
-          </div>
-
-          <div className="sy-deadline-item">
-            <div>
-              <h4>API Integration</h4>
-              <p>Mobile Application</p>
-            </div>
-
-            <span>Dec 18</span>
-          </div>
-
-          <div className="sy-deadline-item">
-            <div>
-              <h4>Final Testing</h4>
-              <p>CRM Integration</p>
-            </div>
-
-            <span>Dec 21</span>
-          </div>
+          ))}
         </section>
 
       </div>

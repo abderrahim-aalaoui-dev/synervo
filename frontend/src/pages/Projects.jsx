@@ -1,3 +1,4 @@
+import { API_BASE } from "../config";
 import { useEffect, useMemo, useState } from "react";
 import {
   Search,
@@ -17,8 +18,8 @@ import {
   TrendingUp,
 } from "lucide-react";
 
-const API_URL = "http://127.0.0.1:8000/api/projects";
-const COMPANIES_URL = "http://127.0.0.1:8000/api/companies";
+const API_URL = `${API_BASE}/projects`;
+const COMPANIES_URL = `${API_BASE}/companies`;
 
 const emptyForm = {
   name: "",
