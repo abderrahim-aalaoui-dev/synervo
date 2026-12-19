@@ -8,7 +8,6 @@ import {
 import DashboardLayout from "./layouts/DashboardLayout";
 
 import Dashboard from "./pages/Dashboard";
-
 import Projects from "./pages/Projects";
 import Tasks from "./pages/Tasks";
 import Employees from "./pages/Employees";
@@ -18,7 +17,7 @@ import "./App.css";
 
 function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <Routes>
         <Route
           element={
@@ -31,12 +30,9 @@ function App() {
           <Route path="/companies" element={<Companies />} />
           <Route path="/projects" element={<Projects />} />
           <Route path="/Tasks" element={<Tasks />} />
-         
-
-<Route path="/employees" element={<Employees />} />
+          <Route path="/employees" element={<Employees />} />
+          <Route path="/settings" element={<Settings />} />
         </Route>
-<Route path="/settings" element={<Settings />} />
-        
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
